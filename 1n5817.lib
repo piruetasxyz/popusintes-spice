@@ -1,0 +1,20 @@
+* 1n5817.lib
+* modelo SPICE propio del diodo Schottky 1N5817W (D1, D2: proteccion de polaridad),
+* ajustado a las curvas tipicas a 25 C de la hoja de datos del 1N5817W de
+* Shandong Jingdao (LCSC C169541), la pieza que va montada en suma.
+*
+* IS = 8u: corriente de fuga en inverso tipica a ~10 V (Fig. 2, 50 % de 20 V).
+*   Se elige para ese punto porque es el que importa si el diodo queda montado
+*   al reves (falla de rev-a: unos 10.5 V en inverso). El diodo de SPICE no hace
+*   crecer la fuga con la tension inversa, asi que a 0 V da mas fuga que la real
+*   (8 uA contra ~4 uA) y a 20 V da menos (8 uA contra ~40 uA).
+* N = 1.32, RS = 0.0197: minimos cuadrados sobre la curva directa tipica (Fig. 3,
+*   de 0.2 A a 10 A) con ese IS; error maximo 8 mV. Da 0.42 V a 1 A (maximo de la
+*   tabla: 0.45 V) y unos 0.20 V con los 2.6 mA que consume suma.
+* CJO = 283p, VJ = 0.2, M = 0.31: ajuste de C = CJO / (1 + V/VJ)^M a la Fig. 4
+*   (250 pF a 0.1 V, 155 pF a 1 V, 85 pF a 10 V, 68 pF a 20 V); error maximo 3.5 %.
+* EG = 0.69, XTI = 2: valores usuales de un Schottky de silicio, solo para la
+*   dependencia con la temperatura (la hoja no da datos para ajustarlos).
+* Sin BV: la hoja no da la tension de ruptura (solo VRRM = 20 V) y en suma el
+*   diodo nunca ve mas de 12 V en inverso.
+.MODEL 1N5817 D(IS=8u N=1.32 RS=0.0197 CJO=283p VJ=0.2 M=0.31 EG=0.69 XTI=2)

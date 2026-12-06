@@ -1,0 +1,76 @@
+* tl072.lib
+* modelo SPICE propio del TL072 para simular suma en KiCad / ngspice.
+* modelo de comportamiento (fuentes B), escrito a partir de los valores tipicos de
+* la hoja de datos de TI SLOS080W (julio 2025), tabla del TL07xC y figuras 5-44 y 5-49.
+* reproduce lo que importa en suma (ganancia, recorte, consumo, respuesta en
+* frecuencia de primer orden); no modela ruido, offset ni distorsion.
+*
+* TL072_UNO: un amplificador. pines: noinv inv vpos vneg salida
+*
+* etapa de entrada: transconductancia con saturacion, I = ISLEW*tanh(GM1*vd/ISLEW),
+* sobre C1 = 10p (integrador) y R1 (polo dominante), referidas al punto medio de
+* la alimentacion.
+*   slew rate 20 V/us           -> ISLEW = SR*C1 = 200u
+*   producto ganancia-banda 5.25 MHz -> GM1 = 2*pi*GBW*C1 = 329.9u
+*   ganancia en lazo abierto 200 V/mV con RL = 2k -> R1 = AOL/(GM1*2000/2125) = 644.3 Meg
+*   (2000/2125: divisor entre los 125 ohm de salida y la carga de 2k de la prueba)
+* segundo polo: margen de fase 56 grados. la ganancia cruza 1 en fu = GBW/sqrt(1+(fu/fp2)^2)
+*   y ahi el segundo polo debe atrasar 90-56 = 34 grados: fp2 = fu/tan(34) = 6.45 MHz,
+*   fu = 4.35 MHz (RP2 = 1k, CP2 = 24.7p)
+* recorte: la salida no pasa de los rieles menos VH, con VH = 0.98 + 0.035*Vs/2
+*   (recta de la Fig. 5-44, RL = 10k: +-13.5 V con +-15 V, +-2.4 V con +-3.5 V).
+*   el integrador se limita con diodos a esos mismos valores para que no se sature.
+* salida: resistencia de 125 ohm (impedancia en lazo abierto a 1 MHz) y limite de
+*   corriente de 26 mA (de la tabla del TL07xH: la del TL07xC no lo da). la corriente
+*   de salida sale del riel positivo cuando entrega y entra al negativo cuando
+*   absorbe, para que el consumo por riel sea correcto.
+* consumo en reposo: 1.33 mA por amplificador (Fig. 5-49, plana entre +-3.5 V y
+*   +-15 V). la hoja no tiene datos bajo +-3.5 V (el minimo de operacion es
+*   +-2.25 V): ahi el consumo cae con una logistica, IQ*f(Vs), con
+*   f = 1/(1+exp(-(Vs-5.5)/0.432)) (Vs = tension total). sus dos parametros salen de
+*   97 % de IQ con Vs = 7 V (Fig. 5-49) y de la placa rev-a medida con los diodos
+*   al reves: rieles en unos +-1.5 V, o sea 4 uA por amplificador con Vs = 3 V (la
+*   mitad de la fuga de un 1N5817W a 10.5 V). el mismo factor f apaga la ganancia,
+*   el slew rate y la corriente de salida, porque con poca tension se queda sin
+*   polarizacion. ese tramo es una estimacion calibrada con una medicion, no un
+*   dato de la hoja.
+*
+* TL072_DOBLE: el encapsulado completo SOIC-8, con los pines en el orden del
+* integrado, para asignarlo al simbolo U1 (sus tres unidades comparten el modelo).
+
+.SUBCKT TL072_UNO noinv inv vpos vneg salida
+.PARAM IQ=1.33m ISLEW=200u GM1=329.9u R1V=644.3Meg RO=125 ILIM=26m
+* entrada: 1 Tohm diferencial y respecto del punto medio
+RIN noinv inv 1T
+RCMP noinv medio 2T
+RCMN inv medio 2T
+* punto medio de la alimentacion y factor de encendido f
+BMED medio 0 V = (V(vpos)+V(vneg))/2
+BF f 0 V = 1/(1+exp(-(V(vpos,vneg)-5.5)/0.432)) - 1/(1+exp(5.5/0.432))
+RF f 0 1Meg
+* consumo en reposo, entre los dos rieles
+BIQ vpos vneg I = IQ*V(f)
+* etapa de entrada e integrador
+BG1 medio n1 I = ISLEW*V(f)*tanh(GM1*V(noinv,inv)/(ISLEW*V(f)+1p))
+C1 n1 medio 10p
+R1 n1 medio {R1V}
+* limites del integrador: diodos a los niveles de recorte (0.6 V es la caida del diodo)
+BTOP top 0 V = V(vpos) - (0.98 + 0.035*V(vpos,vneg)/2) - 0.6
+BBOT bot 0 V = V(vneg) + (0.98 + 0.035*V(vpos,vneg)/2) + 0.6
+DTOP n1 top DLIM
+DBOT bot n1 DLIM
+* segundo polo
+BBUF b1 0 V = V(n1)
+RP2 b1 n2 1k
+CP2 n2 medio 24.7p
+* salida: entrega desde vpos, absorbe hacia vneg
+BOUTP vpos salida I = V(f)*ILIM*tanh(max(V(n2,salida),0)/(RO*ILIM))
+BOUTN salida vneg I = V(f)*ILIM*tanh(max(V(salida,n2),0)/(RO*ILIM))
+RFUGA salida medio 100Meg
+.MODEL DLIM D(IS=1e-15 N=1)
+.ENDS TL072_UNO
+
+.SUBCKT TL072_DOBLE salida_a inv_a noinv_a vneg noinv_b inv_b salida_b vpos
+XA noinv_a inv_a vpos vneg salida_a TL072_UNO
+XB noinv_b inv_b vpos vneg salida_b TL072_UNO
+.ENDS TL072_DOBLE
